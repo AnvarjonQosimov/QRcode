@@ -40,14 +40,35 @@ const PREVIEW_SIZES = [
   { id: 300, label: 'Katta' },
 ];
 
+let cachedLogoPromise = null;
+
 function loadLogoImage(src) {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => resolve(img);
-    img.onerror = reject;
-    img.src = src;
-  });
+  if (!cachedLogoPromise) {
+    cachedLogoPromise = new Promise((resolve, reject) => {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.decoding = 'async';
+      img.onload = () => resolve(img);
+      img.onerror = (err) => {
+        cachedLogoPromise = null;
+        reject(err);
+      };
+      img.src = src;
+    });
+  }
+  return cachedLogoPromise;
+}
+
+// Preload logo in idle time so QR renders with logo instantly (<5 ms)
+if (typeof window !== 'undefined') {
+  const preload = () => {
+    loadLogoImage(QR_CENTER_LOGO).catch(() => {});
+  };
+  if (typeof window.requestIdleCallback === 'function') {
+    window.requestIdleCallback(preload);
+  } else {
+    setTimeout(preload, 300);
+  }
 }
 
 function drawRoundedRect(ctx, x, y, width, height, radius) {
@@ -101,13 +122,15 @@ export default function QrCard({ item, onReset, onUpdateLabel }) {
     setRenderError('');
     const isSmallScreen =
       typeof window !== 'undefined' && window.innerWidth <= 560;
-    const renderSize = isSmallScreen ? 360 : 512;
+    const renderSize = isSmallScreen ? 320 : 480;
+    const logoPromise = loadLogoImage(QR_CENTER_LOGO).catch(() => null);
+
     QRCode.toCanvas(
       canvas,
       item.url,
       {
         width: renderSize,
-        margin: 3,
+        margin: 2,
         errorCorrectionLevel: errorLevel,
         color: {
           dark: fgColor,
@@ -123,14 +146,9 @@ export default function QrCard({ item, onReset, onUpdateLabel }) {
           setRenderError('Ushbu havola uchun QR-kod tayyorlab bo‘lmadi.');
           return;
         }
-        try {
-          const logoImg = await loadLogoImage(QR_CENTER_LOGO);
-          if (cancelled) return;
-          const ctx = canvas.getContext('2d');
-          drawCenterLogo(ctx, renderSize, logoImg);
-        } catch {
-          // Logo yuklanmasa ham QR-kod to'liq ishlaydi
-        }
+        const logoImg = await logoPromise;
+        if (cancelled || !logoImg) return;
+        drawCenterLogo(canvas.getContext('2d'), renderSize, logoImg);
       }
     );
 

@@ -215,8 +215,9 @@ export async function uploadFileForPublicQr(
       return await uploadDirectToSupabase(file, { onProgress, signal });
     } catch (err) {
       if (err?.name === 'AbortError') throw err;
-      // If Supabase rejects (e.g. >50 MB free tier limit), fall through gracefully
-      console.warn('Supabase upload failed, falling back:', err?.message);
+      throw new Error(
+        `Supabase yuklashda xatolik: ${err?.message || 'noma‘lum xato'}. (Tekshiring: «files» bucket Public ekanligi, SQL ruxsatlari va bepul tarifda fayl hajmi 50 MB dan oshmasligi.)`
+      );
     }
   }
 
