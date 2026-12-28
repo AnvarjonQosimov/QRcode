@@ -99,7 +99,9 @@ export default function QrCard({ item, onReset, onUpdateLabel }) {
     if (!canvas || !item?.url) return;
 
     setRenderError('');
-    const renderSize = 512;
+    const isSmallScreen =
+      typeof window !== 'undefined' && window.innerWidth <= 560;
+    const renderSize = isSmallScreen ? 360 : 512;
     QRCode.toCanvas(
       canvas,
       item.url,
@@ -253,6 +255,10 @@ export default function QrCard({ item, onReset, onUpdateLabel }) {
     triggerBlobDownload(blob, `${sanitizeDownloadName(item.label)}-qr.svg`);
   };
 
+  const isVideo = /\.(mp4|webm|mov|m4v|avi|mkv|3gp)(\?|$)/i.test(
+    `${item?.label || ''} ${item?.url || ''}`
+  );
+
   const handlePrint = () => {
     window.print();
   };
@@ -358,11 +364,12 @@ export default function QrCard({ item, onReset, onUpdateLabel }) {
           href={item.url}
           target="_blank"
           rel="noopener noreferrer"
-          className="btn btn-secondary btn-square"
-          title="Havolani yangi oynada ochish"
-          aria-label="Havolani yangi oynada ochish"
+          className="btn btn-secondary btn-icon-text"
+          title={isVideo ? 'Videoni alohida oynada ochish' : 'Alohida oynada ochish'}
+          aria-label={isVideo ? 'Videoni alohida oynada ochish' : 'Havolani yangi oynada ochish'}
         >
-          <IconExternal size={16} />
+          <IconExternal size={15} />
+          <span>{isVideo ? 'Videoni ochish' : 'Ochish'}</span>
         </a>
       </div>
 

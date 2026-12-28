@@ -1,6 +1,9 @@
 import { prepareFileForUpload } from '../utils/imageConvert';
 
 const ENVS_MAX_BYTES = 9.5 * 1024 * 1024; // envs.sh qattiq limiti: 10 MiB
+let cachedGofileServer = null;
+let cachedGofileAt = 0;
+const GOFILE_CACHE_MS = 5 * 60 * 1000;
 
 export function isLocalDevEnv() {
   return (
@@ -90,21 +93,31 @@ async function uploadDirectToEnvs(file, { onProgress, signal }) {
   };
 }
 
-/**
- * Direct browser upload to Gofile.io — supports unlimited file sizes (GB+)
- * with full CORS (*), no Vercel limit, works from every phone & network.
- */
-async function uploadDirectToGofile(file, { onProgress, onStatus, signal }) {
-  if (typeof onStatus === 'function') {
-    onStatus('Katta fayl uchun server tanlanmoqda…');
+async function getFastestGofileServer(signal) {
+  if (cachedGofileServer && Date.now() - cachedGofileAt < GOFILE_CACHE_MS) {
+    return cachedGofileServer;
   }
-
   const serversRes = await fetch('https://api.gofile.io/servers', { signal });
   if (!serversRes.ok) {
     throw new Error('Gofile server ro‘yxatini olib bo‘lmadi.');
   }
   const serversJson = await serversRes.json();
   const serverName = serversJson?.data?.servers?.[0]?.name || 'store1';
+  cachedGofileServer = serverName;
+  cachedGofileAt = Date.now();
+  return serverName;
+}
+
+/**
+ * Direct browser upload to Gofile.io — supports unlimited file sizes (GB+)
+ * with full CORS (*), no Vercel limit, works from every phone & network.
+ */
+async function uploadDirectToGofile(file, { onProgress, onStatus, signal }) {
+  if (typeof onStatus === 'function') {
+    onStatus('Katta fayl uchun tezkor server tanlanmoqda…');
+  }
+
+  const serverName = await getFastestGofileServer(signal);
 
   if (typeof onStatus === 'function') {
     onStatus('');

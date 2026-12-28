@@ -308,6 +308,15 @@
 }
 
 /* Buttons */
+.btn,
+.tab,
+.icon-btn,
+.settings-toggle,
+.history-item-main {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
 .btn {
   display: inline-flex;
   align-items: center;
