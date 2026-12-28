@@ -355,7 +355,7 @@ function App() {
                     <p className="dropzone-desc">
                       {isLocalDevEnv()
                         ? 'Hujjatlar, PDF, rasm, video va arxivlar — 1 GB gacha'
-                        : 'Hujjatlar, PDF va rasmlar — onlayn 4 MB gacha (kattaroq fayllar: «Havola orqali»)'}
+                        : 'Hujjatlar, PDF, rasm, video va arxivlar — 100 MB gacha'}
                     </p>
                     <div className="dropzone-note">
                       <IconGlobe size={13} />
