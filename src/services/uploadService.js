@@ -1,7 +1,15 @@
 import { prepareFileForUpload } from '../utils/imageConvert';
 
 const ENVS_MAX_BYTES = 9.5 * 1024 * 1024; // envs.sh qattiq limiti: 10 MiB
-const SUPABASE_URL = (process.env.REACT_APP_SUPABASE_URL || '').replace(/\/+$/, '');
+const RAW_SUPABASE_URL = (process.env.REACT_APP_SUPABASE_URL || '').trim().replace(/\/+$/, '');
+const SUPABASE_URL = (() => {
+  if (!RAW_SUPABASE_URL) return '';
+  try {
+    return new URL(RAW_SUPABASE_URL).origin;
+  } catch {
+    return RAW_SUPABASE_URL;
+  }
+})();
 const SUPABASE_ANON_KEY = process.env.REACT_APP_SUPABASE_ANON_KEY || '';
 const SUPABASE_BUCKET = process.env.REACT_APP_SUPABASE_BUCKET || 'files';
 const hasSupabase = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
@@ -53,7 +61,13 @@ function xhrRequest({ url, body, headers = {}, onProgress, signal, timeoutMs }) 
         let message = `Server xatolik qaytardi (${xhr.status})`;
         try {
           const parsed = JSON.parse(xhr.responseText);
-          if (parsed?.error) message = parsed.error;
+          if (parsed?.message && parsed?.error) {
+            message = `${parsed.error}: ${parsed.message}`;
+          } else if (parsed?.message) {
+            message = parsed.message;
+          } else if (parsed?.error) {
+            message = parsed.error;
+          }
         } catch {
           // standart xabarni saqlash
         }
