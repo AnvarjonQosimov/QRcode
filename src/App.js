@@ -10,10 +10,7 @@ import {
   IconTrash,
   IconUpload,
 } from './components/Icons';
-import {
-  isLocalDevEnv,
-  uploadFileForPublicQr,
-} from './services/uploadService';
+import { uploadFileForPublicQr } from './services/uploadService';
 import {
   formatDateTime,
   formatFileSize,
@@ -52,6 +49,7 @@ function App() {
   const [uploadingFile, setUploadingFile] = useState(null);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [uploadSpeed, setUploadSpeed] = useState(0);
+  const [uploadStatus, setUploadStatus] = useState('');
   const [error, setError] = useState('');
   const [currentItem, setCurrentItem] = useState(null);
   const [history, setHistory] = useState(() => loadHistory());
@@ -89,6 +87,7 @@ function App() {
           setUploadProgress(percent);
           if (typeof speed === 'number') setUploadSpeed(speed);
         },
+        onStatus: (status) => setUploadStatus(status),
         signal: controller.signal,
       });
 
@@ -116,6 +115,7 @@ function App() {
       setUploadingFile(null);
       setUploadProgress(0);
       setUploadSpeed(0);
+      setUploadStatus('');
       if (fileInputRef.current) {
         fileInputRef.current.value = '';
       }
@@ -309,7 +309,9 @@ function App() {
                     </div>
                     <div className="upload-footer">
                       <span>
-                        {uploadProgress >= 100
+                        {uploadStatus
+                          ? uploadStatus
+                          : uploadProgress >= 100
                           ? 'Fayl qayta ishlanmoqda va havola tayyorlanmoqda…'
                           : uploadSpeed > 0
                           ? `Tezkor yuklash: ${uploadSpeed.toFixed(1).replace('.', ',')} MB/s…`
@@ -353,9 +355,7 @@ function App() {
                       Faylni shu yerga tashlang yoki qurilmadan tanlang
                     </p>
                     <p className="dropzone-desc">
-                      {isLocalDevEnv()
-                        ? 'Hujjatlar, PDF, rasm, video va arxivlar — 1 GB gacha'
-                        : 'Hujjatlar, PDF, rasm, video va arxivlar — 100 MB gacha'}
+                      Hujjatlar, PDF, rasm, video va arxivlar — cheklovsiz
                     </p>
                     <div className="dropzone-note">
                       <IconGlobe size={13} />

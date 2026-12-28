@@ -8,7 +8,7 @@ const zlib = require('zlib');
 const PORT = Number(process.env.PORT) || 3001;
 const UPLOAD_DIR = path.join(__dirname, 'uploads');
 const BUILD_DIR = path.join(__dirname, 'build');
-const MAX_SIZE_BYTES = 1024 * 1024 * 1024; // 1 GB
+const MAX_SIZE_BYTES = Number.MAX_SAFE_INTEGER; // Cheklovsiz (disk hajmigacha)
 const CATBOX_MAX_BYTES = 25 * 1024 * 1024; // 25 MB fast threshold for instant catbox.moe upload
 const CATBOX_TIMEOUT_MS = 25000; // 25s strict timeout — never hang on upload
 const FILE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours for local files
@@ -260,7 +260,7 @@ const server = http.createServer((req, res) => {
   }
 
   if (pathname === '/api/health' && req.method === 'GET') {
-    sendJson(res, 200, { ok: true, maxSizeMb: 1024 });
+    sendJson(res, 200, { ok: true, unlimited: true });
     return;
   }
 
@@ -279,13 +279,6 @@ const server = http.createServer((req, res) => {
 
     req.on('data', (chunk) => {
       received += chunk.length;
-      if (received > MAX_SIZE_BYTES && !aborted) {
-        aborted = true;
-        writeStream.destroy();
-        fs.rmSync(dir, { recursive: true, force: true });
-        sendJson(res, 413, { error: 'Fayl hajmi 1 GB dan oshmasligi kerak' });
-        req.destroy();
-      }
     });
 
     req.pipe(writeStream);

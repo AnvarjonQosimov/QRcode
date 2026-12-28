@@ -1,6 +1,4 @@
-export const MAX_FILE_SIZE_MB = 1024; // 1 GB (lokal rejim)
-export const ONLINE_MAX_FILE_SIZE_MB = 100; // Onlayn rejim (to'g'ridan-to'g'ri HTTPS yuklash)
-export const MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024;
+import { prepareFileForUpload } from '../utils/imageConvert';
 
 export function isLocalDevEnv() {
   return (
@@ -45,7 +43,7 @@ function xhrRequest({ url, body, headers = {}, onProgress, signal, timeoutMs }) 
       } else if (xhr.status === 413) {
         reject(
           new Error(
-            'Fayl hajmi server limitidan katta. Uni Google Drive yoki Yandex Disk ga yuklab, «Havola orqali» bo‘limiga qo‘ying.'
+            'Tashqi server bu fayl hajmini qabul qilmadi. Katta fayllarni Google Drive yoki Yandex Disk ga yuklab, «Havola orqali» bo‘limiga qo‘ying.'
           )
         );
       } else {
@@ -78,7 +76,7 @@ async function uploadDirectToEnvs(file, { onProgress, signal }) {
     body: formData,
     onProgress,
     signal,
-    timeoutMs: 10 * 60 * 1000,
+    timeoutMs: 30 * 60 * 1000, // 30 min — katta fayllar uchun
   });
 
   const url = (raw || '').trim();
@@ -94,24 +92,18 @@ async function uploadDirectToEnvs(file, { onProgress, signal }) {
   };
 }
 
-export async function uploadFileForPublicQr(file, { onProgress, signal } = {}) {
-  if (!file) {
+export async function uploadFileForPublicQr(
+  rawFile,
+  { onProgress, onStatus, signal } = {}
+) {
+  if (!rawFile) {
     throw new Error('Fayl tanlanmadi');
   }
 
+  // Auto-convert .heic/.heif photos to universal .jpg so every device opens them cleanly
+  const file = await prepareFileForUpload(rawFile, { onStatus });
+
   const isLocalDev = isLocalDevEnv();
-  const maxBytes = isLocalDev
-    ? MAX_FILE_SIZE_BYTES
-    : ONLINE_MAX_FILE_SIZE_MB * 1024 * 1024;
-
-  if (file.size > maxBytes) {
-    throw new Error(
-      isLocalDev
-        ? 'Fayl juda katta. Maksimal hajm — 1 GB. Kattaroq fayllar uchun «Havola orqali» bo‘limidan foydalaning.'
-        : 'Fayl hajmi 100 MB dan katta. Uni Google Drive yoki Yandex Disk ga yuklab, «Havola orqali» bo‘limiga qo‘ying.'
-    );
-  }
-
   const customApi = process.env.REACT_APP_UPLOAD_API;
   const safeName = encodeURIComponent(file.name || 'file');
   const headers = {
@@ -120,7 +112,7 @@ export async function uploadFileForPublicQr(file, { onProgress, signal } = {}) {
   };
 
   // On deployed site (Vercel / mobile / other devices): upload DIRECTLY to envs.sh
-  // via CORS (zero ads, inline opening, bypasses Vercel's 4 MB body limit).
+  // via CORS (no client-side size limit, zero ads, inline opening).
   if (!isLocalDev && !customApi) {
     try {
       return await uploadDirectToEnvs(file, { onProgress, signal });
@@ -148,7 +140,8 @@ export async function uploadFileForPublicQr(file, { onProgress, signal } = {}) {
         }
       }
       throw new Error(
-        'Faylni yuklab bo‘lmadi. Internet aloqasini tekshiring yoki «Havola orqali» bo‘limidan foydalaning.'
+        err?.message ||
+          'Faylni yuklab bo‘lmadi. Internet aloqasini tekshiring yoki «Havola orqali» bo‘limidan foydalaning.'
       );
     }
   }
@@ -168,7 +161,7 @@ export async function uploadFileForPublicQr(file, { onProgress, signal } = {}) {
         headers,
         onProgress,
         signal,
-        timeoutMs: 15 * 60 * 1000,
+        timeoutMs: 30 * 60 * 1000,
       });
       lastError = null;
       break;
