@@ -1,5 +1,7 @@
 import { prepareFileForUpload } from '../utils/imageConvert';
 
+const ENVS_MAX_BYTES = 9.5 * 1024 * 1024; // envs.sh qattiq limiti: 10 MiB
+
 export function isLocalDevEnv() {
   return (
     typeof window !== 'undefined' &&
@@ -40,12 +42,6 @@ function xhrRequest({ url, body, headers = {}, onProgress, signal, timeoutMs }) 
     xhr.onload = () => {
       if (xhr.status >= 200 && xhr.status < 300) {
         resolve(xhr.responseText);
-      } else if (xhr.status === 413) {
-        reject(
-          new Error(
-            'Tashqi server bu fayl hajmini qabul qilmadi. Katta fayllarni Google Drive yoki Yandex Disk ga yuklab, «Havola orqali» bo‘limiga qo‘ying.'
-          )
-        );
       } else {
         let message = `Server xatolik qaytardi (${xhr.status})`;
         try {
@@ -54,7 +50,9 @@ function xhrRequest({ url, body, headers = {}, onProgress, signal, timeoutMs }) 
         } catch {
           // standart xabarni saqlash
         }
-        reject(new Error(message));
+        const err = new Error(message);
+        err.status = xhr.status;
+        reject(err);
       }
     };
 
@@ -76,12 +74,12 @@ async function uploadDirectToEnvs(file, { onProgress, signal }) {
     body: formData,
     onProgress,
     signal,
-    timeoutMs: 30 * 60 * 1000, // 30 min — katta fayllar uchun
+    timeoutMs: 10 * 60 * 1000,
   });
 
   const url = (raw || '').trim();
   if (!/^https:\/\/envs\.sh\//i.test(url)) {
-    throw new Error('Fayl uchun to‘g‘ridan-to‘g‘ri havola olinmadi.');
+    throw new Error('envs.sh to‘g‘ridan-to‘g‘ri havola qaytarmadi.');
   }
 
   return {
@@ -89,6 +87,51 @@ async function uploadDirectToEnvs(file, { onProgress, signal }) {
     provider: 'To‘g‘ridan-to‘g‘ri HTTPS',
     expiresNote:
       'To‘g‘ridan-to‘g‘ri havola — fayl reklamasiz darhol ochiladi va hamma uchun ishlaydi',
+  };
+}
+
+/**
+ * Direct browser upload to Gofile.io — supports unlimited file sizes (GB+)
+ * with full CORS (*), no Vercel limit, works from every phone & network.
+ */
+async function uploadDirectToGofile(file, { onProgress, onStatus, signal }) {
+  if (typeof onStatus === 'function') {
+    onStatus('Katta fayl uchun server tanlanmoqda…');
+  }
+
+  const serversRes = await fetch('https://api.gofile.io/servers', { signal });
+  if (!serversRes.ok) {
+    throw new Error('Gofile server ro‘yxatini olib bo‘lmadi.');
+  }
+  const serversJson = await serversRes.json();
+  const serverName = serversJson?.data?.servers?.[0]?.name || 'store1';
+
+  if (typeof onStatus === 'function') {
+    onStatus('');
+  }
+
+  const formData = new FormData();
+  formData.append('file', file, file.name || 'file');
+
+  const raw = await xhrRequest({
+    url: `https://${serverName}.gofile.io/contents/uploadfile`,
+    body: formData,
+    onProgress,
+    signal,
+    timeoutMs: 60 * 60 * 1000, // 60 min — juda katta fayllar uchun
+  });
+
+  const json = JSON.parse(raw);
+  const url = json?.data?.downloadPage;
+  if (json?.status !== 'ok' || !url) {
+    throw new Error('Gofile havola qaytarmadi.');
+  }
+
+  return {
+    url,
+    provider: 'Gofile (cheklovsiz)',
+    expiresNote:
+      'Katta fayl muvaffaqiyatli yuklandi — havola barcha qurilmalarda ochiladi va yuklab olinadi',
   };
 }
 
@@ -111,37 +154,26 @@ export async function uploadFileForPublicQr(
     'X-File-Name': safeName,
   };
 
-  // On deployed site (Vercel / mobile / other devices): upload DIRECTLY to envs.sh
-  // via CORS (no client-side size limit, zero ads, inline opening).
+  // On deployed site (Vercel / mobile / other devices):
+  // - Files <= 9.5 MB: envs.sh (instant direct inline link, zero ads)
+  // - Large files > 9.5 MB (or fallback): Gofile.io (no size limit, CORS *)
   if (!isLocalDev && !customApi) {
+    if (file.size <= ENVS_MAX_BYTES) {
+      try {
+        return await uploadDirectToEnvs(file, { onProgress, signal });
+      } catch (err) {
+        if (err?.name === 'AbortError') throw err;
+        // Fall through to Gofile seamlessly
+      }
+    }
+
     try {
-      return await uploadDirectToEnvs(file, { onProgress, signal });
+      if (typeof onProgress === 'function') onProgress(0, 0);
+      return await uploadDirectToGofile(file, { onProgress, onStatus, signal });
     } catch (err) {
       if (err?.name === 'AbortError') throw err;
-      // Fallback to /api/upload for smaller files (<= 4 MB)
-      if (file.size <= 4 * 1024 * 1024) {
-        const raw = await xhrRequest({
-          url: '/api/upload',
-          body: file,
-          headers,
-          onProgress,
-          signal,
-          timeoutMs: 60000,
-        });
-        const json = JSON.parse(raw);
-        if (json?.url) {
-          return {
-            url: json.url,
-            provider: json.provider || 'To‘g‘ridan-to‘g‘ri HTTPS',
-            expiresNote:
-              json.expiresNote ||
-              'To‘g‘ridan-to‘g‘ri havola — fayl reklamasiz darhol ochiladi va hamma uchun ishlaydi',
-          };
-        }
-      }
       throw new Error(
-        err?.message ||
-          'Faylni yuklab bo‘lmadi. Internet aloqasini tekshiring yoki «Havola orqali» bo‘limidan foydalaning.'
+        'Faylni yuklab bo‘lmadi. Internet aloqasini tekshiring yoki «Havola orqali» bo‘limidan foydalaning.'
       );
     }
   }
@@ -161,7 +193,7 @@ export async function uploadFileForPublicQr(
         headers,
         onProgress,
         signal,
-        timeoutMs: 30 * 60 * 1000,
+        timeoutMs: 60 * 60 * 1000,
       });
       lastError = null;
       break;
