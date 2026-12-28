@@ -142,9 +142,9 @@ async function uploadDirectToGofile(file, { onProgress, onStatus, signal }) {
 
   return {
     url,
-    provider: 'Gofile (cheklovsiz)',
+    provider: 'Gofile (katta fayl)',
     expiresNote:
-      'Katta fayl muvaffaqiyatli yuklandi — havola barcha qurilmalarda ochiladi va yuklab olinadi',
+      'Katta fayl (>9,5 MB) Gofile sahifasi orqali ochiladi. Videoni hech qanday saytsiz to‘g‘ridan-to‘g‘ri ochish uchun 9,5 MB dan kichik fayl yuklang yoki doimiy havolani «Havola orqali» bo‘limiga qo‘ying.',
   };
 }
 
