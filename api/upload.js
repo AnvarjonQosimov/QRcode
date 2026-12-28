@@ -68,6 +68,14 @@ module.exports = async (req, res) => {
       return;
     }
 
+    if (buffer.length > 4.2 * 1024 * 1024) {
+      res.status(413).json({
+        error:
+          'Fayl hajmi onlayn yuklash limitidan (4 MB) katta. Google Drive yoki Yandex Disk ga yuklab, «Havola orqali» bo‘limidan foydalaning.',
+      });
+      return;
+    }
+
     const blob = new Blob([buffer], { type: mimeType });
     const formData = new FormData();
     formData.append('reqtype', 'fileupload');
@@ -75,21 +83,21 @@ module.exports = async (req, res) => {
 
     const response = await fetch('https://catbox.moe/user/api.php', {
       method: 'POST',
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (compatible; QRFile/1.0)',
+        'Accept': 'text/plain,*/*',
+      },
       body: formData,
       signal: AbortSignal.timeout(25000),
     });
 
-    if (!response.ok) {
-      throw new Error(`catbox.moe status ${response.status}`);
-    }
-
-    const url = (await response.text()).trim();
-    if (!/^https:\/\/files\.catbox\.moe\//i.test(url)) {
-      throw new Error('Unexpected response from catbox.moe');
+    const text = (await response.text()).trim();
+    if (!response.ok || !/^https:\/\/files\.catbox\.moe\//i.test(text)) {
+      throw new Error(`catbox ${response.status}: ${text.slice(0, 80)}`);
     }
 
     res.status(200).json({
-      url,
+      url: text,
       filename,
       size: buffer.length,
       provider: 'To‘g‘ridan-to‘g‘ri HTTPS',
@@ -99,7 +107,8 @@ module.exports = async (req, res) => {
   } catch (err) {
     res.status(502).json({
       error:
-        'Faylni yuklab bo‘lmadi. Katta fayllar (>4 MB) uchun «Havola orqali» bo‘limidan foydalaning.',
+        'Faylni serverga yuklab bo‘lmadi. Katta yoki cheklangan fayllar uchun Google Drive / Yandex Disk havolasini «Havola orqali» bo‘limiga kiriting.',
+      detail: err?.message || '',
     });
   }
 };

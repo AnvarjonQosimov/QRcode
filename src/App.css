@@ -475,18 +475,23 @@
 }
 
 .qr-canvas-frame {
+  width: 100%;
+  max-width: 258px;
   background: #ffffff;
   border: 1px solid var(--border);
   border-radius: 12px;
   padding: 8px;
   box-shadow: var(--shadow-sm);
   line-height: 0;
+  box-sizing: border-box;
+  margin: 0 auto;
 }
 
 .qr-canvas-frame canvas {
   display: block;
-  width: 240px;
-  height: 240px;
+  width: 100% !important;
+  height: auto !important;
+  aspect-ratio: 1 / 1;
 }
 
 .qr-hint {
@@ -576,7 +581,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
 
@@ -891,6 +896,8 @@
   .qr-canvas-frame {
     position: relative;
     z-index: 1;
+    width: auto !important;
+    max-width: none !important;
     background: #ffffff !important;
     border: 1.5px solid #cbd5e1 !important;
     box-shadow: 0 4px 24px rgba(15, 23, 42, 0.08) !important;

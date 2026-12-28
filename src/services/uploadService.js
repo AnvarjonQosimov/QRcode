@@ -1,5 +1,15 @@
-export const MAX_FILE_SIZE_MB = 1024; // 1 GB
+export const MAX_FILE_SIZE_MB = 1024; // 1 GB (lokal rejim)
+export const VERCEL_MAX_FILE_SIZE_MB = 4; // Vercel serverless limiti ~4.5 MB
 export const MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024;
+
+export function isLocalDevEnv() {
+  return (
+    typeof window !== 'undefined' &&
+    (window.location.hostname === 'localhost' ||
+      window.location.hostname === '127.0.0.1') &&
+    window.location.port === '3000'
+  );
+}
 
 function xhrUpload({ url, body, headers = {}, onProgress, signal }) {
   return new Promise((resolve, reject) => {
@@ -32,6 +42,12 @@ function xhrUpload({ url, body, headers = {}, onProgress, signal }) {
     xhr.onload = () => {
       if (xhr.status >= 200 && xhr.status < 300) {
         resolve(xhr.responseText);
+      } else if (xhr.status === 413) {
+        reject(
+          new Error(
+            'Fayl hajmi onlayn server limitidan (4 MB) katta. Uni Google Drive / Yandex Disk ga yuklab, «Havola orqali» bo‘limiga qo‘ying.'
+          )
+        );
       } else {
         let message = `Server xatolik qaytardi (${xhr.status})`;
         try {
@@ -64,9 +80,16 @@ export async function uploadFileForPublicQr(file, { onProgress, signal } = {}) {
     throw new Error('Fayl tanlanmadi');
   }
 
-  if (file.size > MAX_FILE_SIZE_BYTES) {
+  const isLocalDev = isLocalDevEnv();
+  const maxBytes = isLocalDev
+    ? MAX_FILE_SIZE_BYTES
+    : VERCEL_MAX_FILE_SIZE_MB * 1024 * 1024;
+
+  if (file.size > maxBytes) {
     throw new Error(
-      'Fayl juda katta. Maksimal hajm — 1 GB. Kattaroq fayllar uchun «Havola orqali» bo‘limidan foydalaning.'
+      isLocalDev
+        ? 'Fayl juda katta. Maksimal hajm — 1 GB. Kattaroq fayllar uchun «Havola orqali» bo‘limidan foydalaning.'
+        : 'Fayl hajmi onlayn server limitidan (4 MB) katta. Uni Google Drive yoki Yandex Disk ga yuklab, «Havola orqali» bo‘limiga qo‘ying.'
     );
   }
 
@@ -76,12 +99,6 @@ export async function uploadFileForPublicQr(file, { onProgress, signal } = {}) {
     'Content-Type': file.type || 'application/octet-stream',
     'X-File-Name': safeName,
   };
-
-  const isLocalDev =
-    typeof window !== 'undefined' &&
-    (window.location.hostname === 'localhost' ||
-      window.location.hostname === '127.0.0.1') &&
-    window.location.port === '3000';
 
   const endpoints = customApi
     ? [customApi]

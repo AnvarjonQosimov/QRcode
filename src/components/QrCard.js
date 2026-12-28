@@ -34,6 +34,11 @@ const ERROR_LEVELS = [
 const QR_CENTER_LOGO = '/logos/qr-center-logo.png';
 
 const EXPORT_SIZES = [512, 1024, 2048];
+const PREVIEW_SIZES = [
+  { id: 180, label: 'Kichik' },
+  { id: 240, label: 'O‘rta' },
+  { id: 300, label: 'Katta' },
+];
 
 function loadLogoImage(src) {
   return new Promise((resolve, reject) => {
@@ -83,6 +88,7 @@ export default function QrCard({ item, onReset, onUpdateLabel }) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [fgColor, setFgColor] = useState('#0f172a');
   const [errorLevel, setErrorLevel] = useState('H');
+  const [previewSize, setPreviewSize] = useState(240);
   const [exportSize, setExportSize] = useState(1024);
   const [includeCaption, setIncludeCaption] = useState(true);
   const [renderError, setRenderError] = useState('');
@@ -93,7 +99,7 @@ export default function QrCard({ item, onReset, onUpdateLabel }) {
     if (!canvas || !item?.url) return;
 
     setRenderError('');
-    const renderSize = 480;
+    const renderSize = 512;
     QRCode.toCanvas(
       canvas,
       item.url,
@@ -108,6 +114,9 @@ export default function QrCard({ item, onReset, onUpdateLabel }) {
       },
       async (err) => {
         if (cancelled) return;
+        // Remove inline pixel width/height set by qrcode lib so CSS handles responsive scaling
+        canvas.style.width = '';
+        canvas.style.height = '';
         if (err) {
           setRenderError('Ushbu havola uchun QR-kod tayyorlab bo‘lmadi.');
           return;
@@ -304,11 +313,14 @@ export default function QrCard({ item, onReset, onUpdateLabel }) {
             <img src="/logos/oltin-nisbat.jpg" alt="" />
           </div>
         </div>
-        <div className="qr-canvas-frame">
+        <div
+          className="qr-canvas-frame"
+          style={{ maxWidth: `${previewSize + 18}px` }}
+        >
           <canvas
             ref={canvasRef}
-            width={240}
-            height={240}
+            width={512}
+            height={512}
             aria-label={`${item.label} uchun QR-kod`}
           />
         </div>
@@ -460,8 +472,26 @@ export default function QrCard({ item, onReset, onUpdateLabel }) {
             </div>
 
             <div className="setting-group">
+              <label className="setting-label" htmlFor="qr-preview-size">
+                QR-kod o‘lchami
+              </label>
+              <select
+                id="qr-preview-size"
+                className="setting-select"
+                value={previewSize}
+                onChange={(e) => setPreviewSize(Number(e.target.value))}
+              >
+                {PREVIEW_SIZES.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.label} ({s.id} px)
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="setting-group">
               <label className="setting-label" htmlFor="qr-export-size">
-                PNG o‘lchami
+                PNG o‘lchami (yuklash)
               </label>
               <select
                 id="qr-export-size"

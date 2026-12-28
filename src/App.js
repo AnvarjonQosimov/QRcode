@@ -10,7 +10,10 @@ import {
   IconTrash,
   IconUpload,
 } from './components/Icons';
-import { uploadFileForPublicQr } from './services/uploadService';
+import {
+  isLocalDevEnv,
+  uploadFileForPublicQr,
+} from './services/uploadService';
 import {
   formatDateTime,
   formatFileSize,
@@ -350,7 +353,9 @@ function App() {
                       Faylni shu yerga tashlang yoki qurilmadan tanlang
                     </p>
                     <p className="dropzone-desc">
-                      Hujjatlar, PDF, rasm, video va arxivlar — 1 GB gacha
+                      {isLocalDevEnv()
+                        ? 'Hujjatlar, PDF, rasm, video va arxivlar — 1 GB gacha'
+                        : 'Hujjatlar, PDF va rasmlar — onlayn 4 MB gacha (kattaroq fayllar: «Havola orqali»)'}
                     </p>
                     <div className="dropzone-note">
                       <IconGlobe size={13} />
