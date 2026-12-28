@@ -223,14 +223,29 @@ export async function uploadFileForPublicQr(
   // Auto-convert .heic/.heif photos to universal .jpg so every device opens them cleanly
   const file = await prepareFileForUpload(rawFile, { onStatus });
 
-  // Priority 1: Supabase Storage (same fast direct link on laptop, phone, and everywhere!)
+  // Priority 1: Supabase Storage for files <= 49.5 MB (fast direct link, zero ads)
+  // For large files > 49.5 MB, skip Supabase immediately (saves upload time!) and use Gofile.io
+  const SUPABASE_FREE_MAX_BYTES = 49.5 * 1024 * 1024;
   if (hasSupabase) {
+    if (file.size > SUPABASE_FREE_MAX_BYTES) {
+      return await uploadDirectToGofile(file, { onProgress, onStatus, signal });
+    }
     try {
       return await uploadDirectToSupabase(file, { onProgress, signal });
     } catch (err) {
       if (err?.name === 'AbortError') throw err;
+      const msg = (err?.message || '').toLowerCase();
+      const isTooLarge =
+        err?.status === 413 ||
+        msg.includes('payload too large') ||
+        msg.includes('maximum allowed size') ||
+        msg.includes('exceeded');
+      if (isTooLarge) {
+        if (typeof onProgress === 'function') onProgress(0, 0);
+        return await uploadDirectToGofile(file, { onProgress, onStatus, signal });
+      }
       throw new Error(
-        `Supabase yuklashda xatolik: ${err?.message || 'noma‘lum xato'}. (Tekshiring: «files» bucket Public ekanligi, SQL ruxsatlari va bepul tarifda fayl hajmi 50 MB dan oshmasligi.)`
+        `Supabase yuklashda xatolik: ${err?.message || 'noma‘lum xato'}. (Tekshiring: «files» bucket Public ekanligi va SQL ruxsatlari.)`
       );
     }
   }
