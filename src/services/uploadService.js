@@ -1,6 +1,10 @@
 import { prepareFileForUpload } from '../utils/imageConvert';
 
 const ENVS_MAX_BYTES = 9.5 * 1024 * 1024; // envs.sh qattiq limiti: 10 MiB
+const SUPABASE_URL = (process.env.REACT_APP_SUPABASE_URL || '').replace(/\/+$/, '');
+const SUPABASE_ANON_KEY = process.env.REACT_APP_SUPABASE_ANON_KEY || '';
+const SUPABASE_BUCKET = process.env.REACT_APP_SUPABASE_BUCKET || 'files';
+const hasSupabase = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
 let cachedGofileServer = null;
 let cachedGofileAt = 0;
 const GOFILE_CACHE_MS = 5 * 60 * 1000;
@@ -148,6 +152,52 @@ async function uploadDirectToGofile(file, { onProgress, onStatus, signal }) {
   };
 }
 
+function buildSafeObjectPath(filename) {
+  const raw = filename || 'file';
+  const dotIdx = raw.lastIndexOf('.');
+  const ext = dotIdx >= 0 ? raw.slice(dotIdx).toLowerCase().replace(/[^a-z0-9.]/g, '') : '';
+  const base = (dotIdx >= 0 ? raw.slice(0, dotIdx) : raw)
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-zA-Z0-9_-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 48) || 'file';
+  const unique = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  return `${unique}-${base}${ext}`;
+}
+
+/**
+ * Direct upload to Supabase Storage — permanent, fast CDN, zero ads,
+ * native HTTP Range video/PDF/image streaming directly from the URL.
+ */
+async function uploadDirectToSupabase(file, { onProgress, signal }) {
+  const objectPath = buildSafeObjectPath(file.name);
+  const uploadUrl = `${SUPABASE_URL}/storage/v1/object/${encodeURIComponent(SUPABASE_BUCKET)}/${objectPath}`;
+  const contentType = file.type || 'application/octet-stream';
+
+  await xhrRequest({
+    url: uploadUrl,
+    body: file,
+    headers: {
+      apikey: SUPABASE_ANON_KEY,
+      Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+      'Content-Type': contentType,
+      'x-upsert': 'false',
+    },
+    onProgress,
+    signal,
+    timeoutMs: 30 * 60 * 1000,
+  });
+
+  const publicUrl = `${SUPABASE_URL}/storage/v1/object/public/${encodeURIComponent(SUPABASE_BUCKET)}/${objectPath}`;
+  return {
+    url: publicUrl,
+    provider: 'Supabase Storage',
+    expiresNote:
+      'Doimiy to‘g‘ridan-to‘g‘ri havola — rasm, PDF va video reklamasiz darhol ochiladi',
+  };
+}
+
 export async function uploadFileForPublicQr(
   rawFile,
   { onProgress, onStatus, signal } = {}
@@ -158,6 +208,17 @@ export async function uploadFileForPublicQr(
 
   // Auto-convert .heic/.heif photos to universal .jpg so every device opens them cleanly
   const file = await prepareFileForUpload(rawFile, { onStatus });
+
+  // Priority 1: Supabase Storage (same fast direct link on laptop, phone, and everywhere!)
+  if (hasSupabase) {
+    try {
+      return await uploadDirectToSupabase(file, { onProgress, signal });
+    } catch (err) {
+      if (err?.name === 'AbortError') throw err;
+      // If Supabase rejects (e.g. >50 MB free tier limit), fall through gracefully
+      console.warn('Supabase upload failed, falling back:', err?.message);
+    }
+  }
 
   const isLocalDev = isLocalDevEnv();
   const customApi = process.env.REACT_APP_UPLOAD_API;
